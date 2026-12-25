@@ -32,33 +32,71 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck TypeScript
-        run: npx tsc --noEmit
+      - name: Typecheck TypeScript across all workspaces
+        run: npm run typecheck
 
-      - name: Build project
+      - name: Build all packages
         run: npm run build
 
-      - name: Run unit tests
+      - name: Run offline unit tests
         run: npm test
 
       - name: Audit production dependencies (0 vulnerabilities gate)
         run: npm audit --omit=dev --audit-level=moderate
 
-      - name: Verify release tag matches package.json version
+      - name: Verify release tag matches root and all 8 workspace package versions
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
-            exit 1
-          fi
-          echo "Version match confirmed: tag v$TAG_VERSION matches package.json $PKG_VERSION"
+          for PKG_FILE in \
+            package.json \
+            packages/shared/package.json \
+            packages/gmail-mcp/package.json \
+            packages/calendar-mcp/package.json \
+            packages/drive-mcp/package.json \
+            packages/docs-mcp/package.json \
+            packages/sheets-mcp/package.json \
+            packages/tasks-mcp/package.json \
+            packages/notes-mcp/package.json; do
+            PKG_VERSION=$(node -p "require('./${PKG_FILE}').version")
+            if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+              echo "::error::Tag version ($TAG_VERSION) does not match ${PKG_FILE} version ($PKG_VERSION)"
+              exit 1
+            fi
+          done
+          echo "Version match confirmed: tag v$TAG_VERSION matches root and all 8 workspace packages"
 
-      - name: Pack release tarball
-        run: npm pack
+      - name: Pack release tarballs
+        run: |
+          npm pack --workspace packages/shared
+          npm pack --workspace packages/gmail-mcp
+          npm pack --workspace packages/calendar-mcp
+          npm pack --workspace packages/drive-mcp
+          npm pack --workspace packages/docs-mcp
+          npm pack --workspace packages/sheets-mcp
+          npm pack --workspace packages/tasks-mcp
+          npm pack --workspace packages/notes-mcp
 
       - name: Publish to npm with provenance (OIDC Trusted Publishing)
-        run: npm publish --provenance --access public
+        run: |
+          set -euo pipefail
+          for ws in \
+            packages/shared \
+            packages/gmail-mcp \
+            packages/calendar-mcp \
+            packages/drive-mcp \
+            packages/docs-mcp \
+            packages/sheets-mcp \
+            packages/tasks-mcp \
+            packages/notes-mcp; do
+            PKG_NAME=$(node -p "require('./${ws}/package.json').name")
+            PKG_VERSION=$(node -p "require('./${ws}/package.json').version")
+            if PUBLISHED=$(npm view "${PKG_NAME}@${PKG_VERSION}" version 2>/dev/null) && [ "${PUBLISHED}" = "${PKG_VERSION}" ]; then
+              echo "Skipping ${PKG_NAME}@${PKG_VERSION} (already published on npm)"
+            else
+              echo "Publishing ${PKG_NAME}@${PKG_VERSION}..."
+              npm publish --workspace "${ws}" --provenance --access public
+            fi
+          done
 
       - name: Create GitHub Release
         env:
