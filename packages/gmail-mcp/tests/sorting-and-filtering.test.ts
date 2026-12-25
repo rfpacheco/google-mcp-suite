@@ -8,6 +8,9 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   GmailQueryBuilder,
   GmailSorter,
@@ -17,6 +20,8 @@ import {
   GMAIL_SMART_CATEGORIES,
 } from '../src/sorting-and-filtering/index.js';
 import type { EmailSummary } from '../src/sorting-and-filtering/sorter.js';
+import { isProtected, resolvePurgeMode } from '../src/scripts/purge-safe.js';
+import { loadRulesConfig, loadPurgeConfig } from '../src/utils/config-loader.js';
 
 describe('GmailQueryBuilder', () => {
   it('should build a query with basic criteria', () => {
@@ -185,5 +190,120 @@ describe('RECOMMENDED_LABEL_TAXONOMY', () => {
     assert.equal(GMAIL_SYSTEM_LABELS.INBOX, 'INBOX');
     assert.equal(GMAIL_SYSTEM_LABELS.UNREAD, 'UNREAD');
     assert.equal(GMAIL_SMART_CATEGORIES.PROMOTIONS, 'CATEGORY_PROMOTIONS');
+  });
+});
+
+describe('purge-safe helpers', () => {
+  it('defaults to dry-run unless --execute is explicitly passed without --dry-run', () => {
+    assert.deepEqual(resolvePurgeMode([]), { isExecute: false, isDryRun: true });
+    assert.deepEqual(resolvePurgeMode(['--dry-run']), { isExecute: false, isDryRun: true });
+    assert.deepEqual(resolvePurgeMode(['--execute']), { isExecute: true, isDryRun: false });
+    assert.deepEqual(resolvePurgeMode(['--execute', '--dry-run']), { isExecute: true, isDryRun: true });
+  });
+
+  it('matches protection whitelist patterns case-insensitively across headers', () => {
+    const patterns = ['tax-advisor', 'important-client.com'];
+    assert.equal(isProtected('noreply@example.com', 'me@example.com', '', 'Newsletter', patterns), false);
+    assert.equal(isProtected('billing@IMPORTANT-CLIENT.com', 'me@example.com', '', 'Hello', patterns), true);
+    assert.equal(isProtected('sender@example.com', 'me@example.com', 'Tax-Advisor@firm.org', 'Update', patterns), true);
+    assert.equal(isProtected('sender@example.com', 'me@example.com', '', '2026 TAX-ADVISOR receipt', patterns), true);
+    assert.equal(isProtected('sender@example.com', 'me@example.com', '', 'Anything', []), false);
+  });
+});
+
+describe('config-loader fallback hierarchy (tmpdir fixtures)', () => {
+  function withTmpLayout(run: (ctx: { pkgRoot: string; legacyRoot: string }) => void): void {
+    const legacyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-config-loader-'));
+    const pkgRoot = path.join(legacyRoot, 'packages', 'gmail-mcp');
+    fs.mkdirSync(path.join(pkgRoot, 'config'), { recursive: true });
+    fs.mkdirSync(path.join(legacyRoot, 'config'), { recursive: true });
+    try {
+      run({ pkgRoot, legacyRoot });
+    } finally {
+      fs.rmSync(legacyRoot, { recursive: true, force: true });
+    }
+  }
+
+  it('prefers package-local rules/purge over legacy root and example templates', () => {
+    withTmpLayout(({ pkgRoot, legacyRoot }) => {
+      fs.writeFileSync(
+        path.join(pkgRoot, 'config', 'rules.local.json'),
+        JSON.stringify({ labelRenameMap: { A: 'pkg' }, automatedRules: [] })
+      );
+      fs.writeFileSync(
+        path.join(legacyRoot, 'config', 'rules.local.json'),
+        JSON.stringify({ labelRenameMap: { A: 'legacy' }, automatedRules: [] })
+      );
+      fs.writeFileSync(
+        path.join(pkgRoot, 'config', 'rules.example.json'),
+        JSON.stringify({ labelRenameMap: { A: 'example' }, automatedRules: [] })
+      );
+      fs.writeFileSync(
+        path.join(pkgRoot, 'config', 'purge.local.json'),
+        JSON.stringify({ protectionPatterns: ['pkg-keep'] })
+      );
+      fs.writeFileSync(
+        path.join(legacyRoot, 'config', 'purge.local.json'),
+        JSON.stringify({ protectionPatterns: ['legacy-keep'] })
+      );
+      fs.writeFileSync(
+        path.join(pkgRoot, 'config', 'purge.example.json'),
+        JSON.stringify({ protectionPatterns: ['example-keep'] })
+      );
+
+      assert.equal(loadRulesConfig({ packageRoot: pkgRoot }).labelRenameMap.A, 'pkg');
+      assert.deepEqual(loadPurgeConfig({ packageRoot: pkgRoot }).protectionPatterns, ['pkg-keep']);
+    });
+  });
+
+  it('falls back to legacy monorepo root ../../config/*.local.json before *.example.json', () => {
+    withTmpLayout(({ pkgRoot, legacyRoot }) => {
+      fs.writeFileSync(
+        path.join(legacyRoot, 'config', 'rules.local.json'),
+        JSON.stringify({ labelRenameMap: { A: 'legacy' }, automatedRules: [] })
+      );
+      fs.writeFileSync(
+        path.join(pkgRoot, 'config', 'rules.example.json'),
+        JSON.stringify({ labelRenameMap: { A: 'example' }, automatedRules: [] })
+      );
+      fs.writeFileSync(
+        path.join(legacyRoot, 'config', 'purge.local.json'),
+        JSON.stringify({ protectionPatterns: ['legacy-keep'] })
+      );
+      fs.writeFileSync(
+        path.join(pkgRoot, 'config', 'purge.example.json'),
+        JSON.stringify({ protectionPatterns: ['example-keep'] })
+      );
+
+      assert.equal(loadRulesConfig({ packageRoot: pkgRoot }).labelRenameMap.A, 'legacy');
+      assert.deepEqual(loadPurgeConfig({ packageRoot: pkgRoot }).protectionPatterns, ['legacy-keep']);
+    });
+  });
+
+  it('falls back to package *.example.json and then safe defaults when no local configs exist', () => {
+    withTmpLayout(({ pkgRoot }) => {
+      assert.deepEqual(loadRulesConfig({ packageRoot: pkgRoot }), {
+        labelRenameMap: {},
+        automatedRules: [],
+        senderTriageMappings: [],
+      });
+      assert.deepEqual(loadPurgeConfig({ packageRoot: pkgRoot }), {
+        protectionPatterns: [],
+        candidateQuery: 'older_than:5y',
+        candidateIds: [],
+      });
+
+      fs.writeFileSync(
+        path.join(pkgRoot, 'config', 'rules.example.json'),
+        JSON.stringify({ labelRenameMap: { A: 'example' }, automatedRules: [] })
+      );
+      fs.writeFileSync(
+        path.join(pkgRoot, 'config', 'purge.example.json'),
+        JSON.stringify({ protectionPatterns: ['example-keep'] })
+      );
+
+      assert.equal(loadRulesConfig({ packageRoot: pkgRoot }).labelRenameMap.A, 'example');
+      assert.deepEqual(loadPurgeConfig({ packageRoot: pkgRoot }).protectionPatterns, ['example-keep']);
+    });
   });
 });

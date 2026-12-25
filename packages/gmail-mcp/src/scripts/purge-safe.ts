@@ -8,8 +8,23 @@
  * @packageDocumentation
  */
 
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { getAuthenticatedGmailClient } from '../services/gmail-client.js';
 import { loadPurgeConfig } from '../utils/config-loader.js';
+
+/**
+ * Resolves whether purge runs in live execution mode or safe dry-run mode.
+ * Defaults to dry-run unless `--execute` is explicitly provided without `--dry-run`.
+ *
+ * @param argv - CLI arguments excluding node executable and script path.
+ * @returns Object indicating `isExecute` and `isDryRun` states.
+ */
+export function resolvePurgeMode(argv: string[]): { isExecute: boolean; isDryRun: boolean } {
+  const isExecute = argv.includes('--execute');
+  const isDryRun = argv.includes('--dry-run') || !isExecute;
+  return { isExecute, isDryRun };
+}
 
 /**
  * Checks whether an email matches any of the protection whitelist criteria.
@@ -21,7 +36,7 @@ import { loadPurgeConfig } from '../utils/config-loader.js';
  * @param patterns - Whitelist substring patterns.
  * @returns True if protected, false otherwise.
  */
-function isProtected(
+export function isProtected(
   from: string,
   to: string,
   cc: string,
@@ -39,8 +54,7 @@ function isProtected(
  * Executes the safe purge engine.
  */
 async function main(): Promise<void> {
-  const isExecute = process.argv.includes('--execute');
-  const isDryRun = process.argv.includes('--dry-run') || !isExecute;
+  const { isDryRun } = resolvePurgeMode(process.argv.slice(2));
 
   console.log('====================================================');
   console.log('       Safe Purge & Storage Reclamation Engine      ');
@@ -168,7 +182,25 @@ async function main(): Promise<void> {
   console.log('Protected emails remain 100% untouched and preserved in your mailbox.\n');
 }
 
-main().catch((err: unknown) => {
-  console.error('Fatal purge error:', err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+/**
+ * Checks whether this purge script was invoked directly (resolving symlinks).
+ *
+ * @returns True if executed directly as a CLI script.
+ */
+function isEntrypoint(): boolean {
+  if (!process.argv[1]) {
+    return false;
+  }
+  try {
+    return fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1]);
+  } catch {
+    return import.meta.url === `file://${process.argv[1]}`;
+  }
+}
+
+if (isEntrypoint()) {
+  main().catch((err: unknown) => {
+    console.error('Fatal purge error:', err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}

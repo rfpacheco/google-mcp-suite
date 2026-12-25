@@ -13,10 +13,15 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import type { gmail_v1 } from 'googleapis';
 import { z } from 'zod';
 import {
+  ensureAuthenticated,
+  formatSafeError,
+  type McpToolResponse,
+} from '@google-mcp/shared';
+import {
   getAuthenticatedGmailClient,
-  checkCredentialsStatus,
   runInteractiveAuth,
 } from '../services/gmail-client.js';
 import {
@@ -28,81 +33,39 @@ import {
 import { SortField, SortDirection } from '../sorting-and-filtering/sorter.js';
 
 /**
- * MCP tool response interface adhering to Model Context Protocol specification.
+ * Injectable dependencies for creating the Hybrid Gmail MCP Server.
+ * Allows unit tests to substitute mocked authentication and Gmail API clients.
  */
-interface McpToolResponse {
-  [key: string]: unknown;
-  content: Array<{ type: 'text'; text: string }>;
-  isError?: boolean;
+export interface GmailMcpServerDependencies {
+  /**
+   * Verifies credentials exist and returns a sanitized MCP error response if missing.
+   */
+  ensureAuthenticated: () => McpToolResponse | null;
+
+  /**
+   * Returns an authenticated Gmail API v1 client instance.
+   */
+  getAuthenticatedGmailClient: () => gmail_v1.Gmail;
 }
 
 /**
- * Ensures Google Cloud OAuth client keys and user authorization tokens are present.
- * Returns an error response if credentials are not configured, without leaking absolute filesystem paths.
+ * Creates and configures the Hybrid Gmail MCP Server with all 8 coarse-grained tools.
  *
- * @returns Error response if unauthenticated, or null if credentials are valid.
+ * @param deps - Optional dependency overrides for offline testing.
+ * @returns Configured McpServer instance ready for transport connection.
  */
-function ensureAuthenticated(): McpToolResponse | null {
-  const { hasKeys, hasTokens } = checkCredentialsStatus();
-  if (!hasKeys) {
-    return {
-      isError: true,
-      content: [
-        {
-          type: 'text',
-          text: 'Error: Missing Google Cloud OAuth Client credentials. Place gcp-oauth.keys.json in the project root or ~/.gmail-mcp/, or specify path via GMAIL_OAUTH_PATH environment variable.',
-        },
-      ],
-    };
-  }
-  if (!hasTokens) {
-    return {
-      isError: true,
-      content: [
-        {
-          type: 'text',
-          text: 'Error: Gmail credentials are not authenticated. Run "npx google-gmail-mcp auth" (or "npm run auth") to authorize access.',
-        },
-      ],
-    };
-  }
-  return null;
-}
+export function createHybridMcpServer(
+  deps: Partial<GmailMcpServerDependencies> = {}
+): McpServer {
+  const ensureAuth =
+    deps.ensureAuthenticated ??
+    (() => ensureAuthenticated('Gmail', 'npx google-gmail-mcp auth'));
+  const getClient =
+    deps.getAuthenticatedGmailClient ?? getAuthenticatedGmailClient;
 
-/**
- * Sanitizes errors to prevent exposing raw stack traces, authorization tokens, or internal filesystem paths.
- *
- * @param error - The error caught during tool execution.
- * @param context - Contextual operation label.
- * @returns Sanitized error response for MCP client.
- */
-function formatSafeError(error: unknown, context: string): McpToolResponse {
-  let message = error instanceof Error ? error.message : String(error);
-
-  // Redact home directory and absolute path patterns
-  message = message.replace(/\/home\/[^\s'"]+/g, '[REDACTED_PATH]');
-  message = message.replace(/[A-Za-z]:\\[^\s'"]+/g, '[REDACTED_PATH]');
-  // Redact potential bearer tokens or secrets
-  message = message.replace(/ya29\.[a-zA-Z0-9_\-]+/g, '[REDACTED_TOKEN]');
-
-  return {
-    isError: true,
-    content: [
-      {
-        type: 'text',
-        text: `Error during ${context}: ${message}`,
-      },
-    ],
-  };
-}
-
-/**
- * Initializes and starts the Hybrid Gmail MCP Server over Stdio.
- */
-export async function startHybridMcpServer(): Promise<void> {
   const server = new McpServer({
     name: 'google-gmail-mcp',
-    version: '1.0.1',
+    version: '1.1.0',
   });
 
   /**
@@ -140,11 +103,11 @@ export async function startHybridMcpServer(): Promise<void> {
       openWorldHint: true,
     },
     async (args) => {
-      const authError = ensureAuthenticated();
+      const authError = ensureAuth();
       if (authError) return authError;
 
       try {
-        const gmail = getAuthenticatedGmailClient();
+        const gmail = getClient();
         const sortField = args.sortField as SortField;
         const sortDirection = args.sortDirection as SortDirection;
 
@@ -215,11 +178,11 @@ export async function startHybridMcpServer(): Promise<void> {
       openWorldHint: true,
     },
     async (args) => {
-      const authError = ensureAuthenticated();
+      const authError = ensureAuth();
       if (authError) return authError;
 
       try {
-        const gmail = getAuthenticatedGmailClient();
+        const gmail = getClient();
         const labelMap = await syncTaxonomyLabels(gmail);
 
         const addLabelIds: string[] = [];
@@ -273,11 +236,11 @@ export async function startHybridMcpServer(): Promise<void> {
       openWorldHint: true,
     },
     async () => {
-      const authError = ensureAuthenticated();
+      const authError = ensureAuth();
       if (authError) return authError;
 
       try {
-        const gmail = getAuthenticatedGmailClient();
+        const gmail = getClient();
         const labelMap = await syncTaxonomyLabels(gmail);
 
         const lines = Object.entries(labelMap).map(([name, id]) => ` - ${name}: ${id}`);
@@ -316,11 +279,11 @@ export async function startHybridMcpServer(): Promise<void> {
       openWorldHint: true,
     },
     async (args) => {
-      const authError = ensureAuthenticated();
+      const authError = ensureAuth();
       if (authError) return authError;
 
       try {
-        const gmail = getAuthenticatedGmailClient();
+        const gmail = getClient();
         let targetLabelId: string | undefined;
 
         if (args.targetLabelName) {
@@ -384,11 +347,11 @@ export async function startHybridMcpServer(): Promise<void> {
       openWorldHint: true,
     },
     async () => {
-      const authError = ensureAuthenticated();
+      const authError = ensureAuth();
       if (authError) return authError;
 
       try {
-        const gmail = getAuthenticatedGmailClient();
+        const gmail = getClient();
         const res = await gmail.users.settings.filters.list({ userId: 'me' });
         const filters = res.data.filter || [];
 
@@ -437,11 +400,11 @@ export async function startHybridMcpServer(): Promise<void> {
       openWorldHint: true,
     },
     async (args) => {
-      const authError = ensureAuthenticated();
+      const authError = ensureAuth();
       if (authError) return authError;
 
       try {
-        const gmail = getAuthenticatedGmailClient();
+        const gmail = getClient();
         await gmail.users.settings.filters.delete({ userId: 'me', id: args.filterId });
 
         return {
@@ -473,11 +436,11 @@ export async function startHybridMcpServer(): Promise<void> {
       openWorldHint: true,
     },
     async () => {
-      const authError = ensureAuthenticated();
+      const authError = ensureAuth();
       if (authError) return authError;
 
       try {
-        const gmail = getAuthenticatedGmailClient();
+        const gmail = getClient();
 
         async function getCategoryEstimate(category: string): Promise<number> {
           try {
@@ -560,11 +523,11 @@ export async function startHybridMcpServer(): Promise<void> {
       openWorldHint: true,
     },
     async (args) => {
-      const authError = ensureAuthenticated();
+      const authError = ensureAuth();
       if (authError) return authError;
 
       try {
-        const gmail = getAuthenticatedGmailClient();
+        const gmail = getClient();
         const query = `larger:${args.minSizeMb}M`;
         const listRes = await gmail.users.messages.list({
           userId: 'me',
@@ -630,22 +593,36 @@ export async function startHybridMcpServer(): Promise<void> {
     }
   );
 
+  return server;
+}
+
+/**
+ * Initializes and starts the Hybrid Gmail MCP Server over Stdio.
+ *
+ * @param deps - Optional dependency overrides for offline testing.
+ * @returns Promise that resolves once the server transport connects.
+ */
+export async function startHybridMcpServer(
+  deps: Partial<GmailMcpServerDependencies> = {}
+): Promise<void> {
+  const server = createHybridMcpServer(deps);
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }
 
 /**
- * Main entrypoint for CLI command execution.
+ * Main entrypoint for Gmail CLI command execution (`auth`, `--help`, or Stdio MCP server).
+ *
+ * @param argv - CLI arguments excluding node executable and script path.
+ * @returns Promise that resolves when the requested CLI action completes.
  */
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-
-  if (args.includes('auth') || args.includes('--auth')) {
+export async function runGmailCli(argv: string[] = process.argv.slice(2)): Promise<void> {
+  if (argv.includes('auth') || argv.includes('--auth')) {
     await runInteractiveAuth();
     return;
   }
 
-  if (args.includes('--help') || args.includes('-h')) {
+  if (argv.includes('--help') || argv.includes('-h')) {
     console.log(`
 google-gmail-mcp - Stdio MCP Server & Automation Suite for Gmail
 
@@ -655,8 +632,11 @@ Usage:
   google-gmail-mcp --help        Show this help message
 
 Environment Variables:
-  GMAIL_OAUTH_PATH       Path to gcp-oauth.keys.json
-  GMAIL_CREDENTIALS_PATH Path to credentials.json
+  GOOGLE_OAUTH_PATH        Path to gcp-oauth.keys.json
+  GOOGLE_CREDENTIALS_PATH  Path to credentials.json
+  GMAIL_OAUTH_PATH         Legacy alias for GOOGLE_OAUTH_PATH
+  GMAIL_CREDENTIALS_PATH   Legacy alias for GOOGLE_CREDENTIALS_PATH
+  GMAIL_AUTH_PORT          Custom loopback port for OAuth callback (default: 3000)
 `);
     return;
   }
@@ -693,7 +673,7 @@ function isEntrypoint(): boolean {
 
 // Auto-run if executed directly as entrypoint or via bin wrapper
 if (isEntrypoint()) {
-  main().catch((err: unknown) => {
+  runGmailCli().catch((err: unknown) => {
     console.error('Fatal MCP Server Error:', err instanceof Error ? err.message : String(err));
     process.exit(1);
   });
