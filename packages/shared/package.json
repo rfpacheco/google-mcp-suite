@@ -1,0 +1,54 @@
+{
+  "name": "@google-mcp/shared",
+  "version": "1.1.0",
+  "description": "Shared OAuth loopback client, scopes, and utilities for Google MCP servers",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build",
+    "test": "tsx --test tests/shared.test.ts"
+  },
+  "keywords": [
+    "google",
+    "mcp",
+    "model-context-protocol",
+    "oauth2",
+    "shared"
+  ],
+  "author": "Ronny Pacheco",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rfpacheco/google-gmail-mcp.git",
+    "directory": "packages/shared"
+  },
+  "homepage": "https://github.com/rfpacheco/google-gmail-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/rfpacheco/google-gmail-mcp/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "googleapis": "^190.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0"
+  }
+}
