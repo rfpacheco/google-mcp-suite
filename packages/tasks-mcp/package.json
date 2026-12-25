@@ -1,0 +1,54 @@
+{
+  "name": "google-tasks-mcp",
+  "version": "1.1.0",
+  "description": "Google Tasks Model Context Protocol (MCP) Server with Google Calendar Integration",
+  "type": "module",
+  "main": "dist/server.js",
+  "bin": {
+    "google-tasks-mcp": "dist/server.js"
+  },
+  "files": [
+    "dist",
+    "SKILL.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build",
+    "test": "tsx --test tests/tasks-server.test.ts",
+    "start": "node dist/server.js",
+    "auth": "tsx src/client.ts --auth"
+  },
+  "keywords": [
+    "google",
+    "tasks",
+    "calendar",
+    "mcp",
+    "model-context-protocol"
+  ],
+  "author": "Ronny Pacheco",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rfpacheco/google-gmail-mcp.git",
+    "directory": "packages/tasks-mcp"
+  },
+  "homepage": "https://github.com/rfpacheco/google-gmail-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/rfpacheco/google-gmail-mcp/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@google-mcp/shared": "^1.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "googleapis": "^190.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0"
+  }
+}
