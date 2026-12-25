@@ -29,12 +29,12 @@
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rfpacheco/google-gmail-mcp.git",
+    "url": "git+https://github.com/rfpacheco/google-mcp-suite.git",
     "directory": "packages/drive-mcp"
   },
-  "homepage": "https://github.com/rfpacheco/google-gmail-mcp#readme",
+  "homepage": "https://github.com/rfpacheco/google-mcp-suite#readme",
   "bugs": {
-    "url": "https://github.com/rfpacheco/google-gmail-mcp/issues"
+    "url": "https://github.com/rfpacheco/google-mcp-suite/issues"
   },
   "engines": {
     "node": ">=22.0.0"

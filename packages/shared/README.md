@@ -40,4 +40,4 @@ All public symbols are re-exported from the package entrypoint (`@google-mcp/sha
 
 ## License
 
-`SEE LICENSE IN LICENSE` — see the root [LICENSE](https://github.com/rfpacheco/google-gmail-mcp/blob/main/LICENSE) file.
+`SEE LICENSE IN LICENSE` — see the root [LICENSE](https://github.com/rfpacheco/google-mcp-suite/blob/main/LICENSE) file.

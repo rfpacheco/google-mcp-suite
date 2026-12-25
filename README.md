@@ -1,6 +1,6 @@
 # Google Model Context Protocol (MCP) Multi-Server Suite
 
-[![CI](https://github.com/rfpacheco/google-gmail-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/rfpacheco/google-gmail-mcp/actions/workflows/ci.yml)
+[![CI](https://github.com/rfpacheco/google-mcp-suite/actions/workflows/ci.yml/badge.svg)](https://github.com/rfpacheco/google-mcp-suite/actions/workflows/ci.yml)
 [![M8ven Verified](https://m8ven.ai/badge/mcp/rfpacheco-google-gmail-mcp-1c1q8h?variant=verified&v=12b11c3e76ad085fa50522e0f081c0f0)](https://m8ven.ai/mcp/rfpacheco-google-gmail-mcp-1c1q8h?s=readme)
 
 A high-performance TypeScript monorepo providing standalone Model Context Protocol (MCP) servers for Google Workspace services: **Gmail**, **Google Calendar**, **Google Drive**, **Google Docs**, **Google Sheets**, **Google Tasks**, and **Google Notes (Keep)**.

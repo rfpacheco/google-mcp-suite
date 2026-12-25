@@ -6,7 +6,7 @@ We take the security of the **Google MCP Suite** (`google-mcp-suite`: `@google-m
 
 If you discover a security vulnerability or potential exposure:
 1. **Do not disclose it publicly** on GitHub issues, discussions, or social media.
-2. Report it privately using **[GitHub Private Vulnerability Reporting](https://github.com/rfpacheco/google-gmail-mcp/security/advisories/new)** on this repository.
+2. Report it privately using **[GitHub Private Vulnerability Reporting](https://github.com/rfpacheco/google-mcp-suite/security/advisories/new)** on this repository.
 
 Please include:
 - A description of the affected package(s) and potential impact.
